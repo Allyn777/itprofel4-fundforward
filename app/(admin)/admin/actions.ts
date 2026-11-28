@@ -60,6 +60,30 @@ export async function reopenVerification(borrowerId: string, formData: FormData)
   go(`/admin/verifications/${borrowerId}`, "success", "Verification reopened for admin review");
 }
 
+export async function verifyManualCoMaker(loanId: string, formData: FormData) {
+  await requireProfile("admin");
+  if (!z.uuid().safeParse(loanId).success) redirect("/admin/loans");
+  const path = `/admin/loans/${loanId}`;
+  const common = z.object({ consent_ref: z.string().trim().min(3).max(200), checked_good_standing: z.literal("on") })
+    .safeParse({ consent_ref: formData.get("consentReference"), checked_good_standing: formData.get("confirmGoodStanding") });
+  if (!common.success) go(path, "error", "Confirm identity and good standing, and enter the signed consent reference");
+  const historyId = formData.get("historyId");
+  if (historyId !== null && !z.uuid().safeParse(historyId).success) go(path, "error", "Choose a valid saved record");
+  const record = z.object({ prior_lender: z.string().trim().min(2).max(120), prior_principal: z.coerce.number().min(0.01).max(9_999_999_999.99), prior_started: z.iso.date(), prior_settled: z.iso.date(), evidence_ref: z.string().trim().min(3).max(200) })
+    .safeParse({ prior_lender: formData.get("lender"), prior_principal: formData.get("priorAmount"), prior_started: formData.get("loanStarted"), prior_settled: formData.get("loanSettled"), evidence_ref: formData.get("evidenceReference") });
+  if (!historyId && !record.success) go(path, "error", "Enter the lender, previous amount, dates, and hard-copy evidence reference");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("verify_manual_co_maker", {
+    target_loan_id: loanId, existing_history_id: historyId,
+    prior_lender: null, prior_principal: null, prior_started: null, prior_settled: null, evidence_ref: null,
+    ...(!historyId && record.success ? record.data : {}),
+    consent_ref: common.data.consent_ref, checked_good_standing: true,
+  });
+  if (error) go(path, "error", coMakerError(error.code) ?? "Could not verify the manual co-maker");
+  revalidatePath(path);
+  go(path, "success", "Manual co-maker verified. You can now decide the loan.");
+}
+
 export async function decideLoan(loanId: string, approve: boolean, formData: FormData) {
   await requireProfile("admin");
   const id = z.uuid().safeParse(loanId);

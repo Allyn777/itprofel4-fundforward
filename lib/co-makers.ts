@@ -21,6 +21,9 @@ export function coMakerError(code?: string) {
     case "FC003": return "The co-maker must accept the invitation before this loan can be approved.";
     case "FC004": return "This co-maker request can no longer be changed. Refresh the page and check the loan status.";
     case "FC005": return "You can apply for a loan after your current co-maker commitment ends.";
+    case "FC006": return "Check the manual co-maker details, repayment evidence, and consent. The borrower cannot be their own co-maker.";
+    case "FC007": return "Verify the manual co-maker’s repayment record and signed consent before approving this loan.";
+    case "FC008": return "This manual co-maker already has an open commitment.";
     default: return undefined;
   }
 }

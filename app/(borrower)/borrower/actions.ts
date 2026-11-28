@@ -127,12 +127,21 @@ export async function submitLoan(formData: FormData) {
   if (!parsed.success) go("/borrower/loans/new", "error", "Check the amount, term, purpose, and co-maker email");
 
   const supabase = await createClient();
-  const { data: loanId, error } = await supabase.rpc("submit_loan_with_co_maker", {
+  const terms = {
     requested_principal: parsed.data.principal,
     requested_purpose: parsed.data.purpose,
     requested_term_months: parsed.data.termMonths,
-    co_maker_email: parsed.data.coMakerEmail || null,
-  });
+  };
+  const manual = formData.get("coMakerType") === "manual";
+  const details = z.object({
+    maker_name: z.string().trim().min(2).max(100),
+    maker_phone: z.string().trim().max(25).regex(/^[+\d() .-]+$/).refine((phone) => /^\d{7,15}$/.test(phone.replace(/\D/g, ""))),
+    maker_relationship: z.string().trim().min(2).max(100),
+  }).safeParse({ maker_name: formData.get("makerName"), maker_phone: formData.get("makerPhone"), maker_relationship: formData.get("makerRelationship") });
+  if (manual && !details.success) go("/borrower/loans/new", "error", "Enter the manual co-maker’s full name, valid phone number, and relationship to you");
+  const { data: loanId, error } = manual && details.success
+    ? await supabase.rpc("submit_loan_with_manual_co_maker", { ...terms, ...details.data })
+    : await supabase.rpc("submit_loan_with_co_maker", { ...terms, co_maker_email: parsed.data.coMakerEmail || null });
 
   if (error || !loanId) go("/borrower/loans/new", "error", coMakerError(error?.code) ?? "Loan application could not be submitted");
   revalidatePath("/borrower/loans");

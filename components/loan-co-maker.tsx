@@ -5,15 +5,22 @@ import { listCoMakerRequests } from "@/lib/co-maker-queries";
 import { labelStatus, statusTone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
+import { ManualCoMaker, type ManualCoMakerRecord } from "@/components/manual-co-maker";
 
 export async function LoanCoMaker({ id, role }: { id: string; role: "admin" | "borrower" }) {
   if (!z.uuid().safeParse(id).success) return null;
   await requireProfile(role);
   const supabase = await createClient();
-  const { requests, error } = await listCoMakerRequests(supabase, { target_loan_id: id });
+  const [{ requests, error }, manual] = await Promise.all([
+    listCoMakerRequests(supabase, { target_loan_id: id }),
+    supabase.rpc("get_manual_co_maker", { target_loan_id: id }),
+  ]);
+  if (manual.data && typeof manual.data === "object") {
+    return <ManualCoMaker id={id} record={manual.data as ManualCoMakerRecord} admin={role === "admin"} />;
+  }
   if (error) return <p className="card mt-6 p-4 text-sm text-[#475467]">Co-maker status is unavailable.</p>;
   const request = requests[0];
-  if (!request) return null;
+  if (!request) return manual.error ? <p className="card mt-6 p-4 text-sm text-[#475467]">Hard-copy co-maker status is unavailable.</p> : null;
 
   return (
     <section className="card mt-6 space-y-3 p-5 sm:p-6">

@@ -12,3 +12,7 @@
 The migration intentionally fails if the project does not contain exactly one Auth user. It creates profiles, verification documents, loans, installments, payments, allocations, RLS policies, and the private `borrower-verification` Storage bucket. Every account created after the migration is a borrower. There is no staff role or public admin registration.
 
 No service-role key is required. Borrowers upload with their authenticated session, and private Storage policies restrict writes to their UUID folder while verification is editable. Loan, verification-decision, and payment authority comes from the current user's database role and transaction-safe RPC functions.
+
+## Co-makers
+
+Apply `202611280005_co_makers.sql` and then `202611280006_manual_co_makers.sql` before deploying the updated loan form. Skip any migration already applied. New loans above ₱10,000 require either a FundFlow co-maker who accepts in the portal or a hard-copy co-maker whose fully paid loan in good standing and signed consent are verified by an admin. For the hard-copy option, open the application in **Admin → Loan records** and complete the **Hard-copy co-maker** section before approving. Verified hard-copy history can be reused for a matching co-maker, but signed consent is recorded for each application.
