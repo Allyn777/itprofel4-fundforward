@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
 export type UserRole = "admin" | "borrower";
@@ -15,7 +16,7 @@ export type CurrentProfile = {
   verification_rejection_reason: string | null;
 };
 
-export async function requireProfile(expectedRole?: UserRole) {
+const loadProfile = cache(async () => {
   const supabase = await createClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
 
@@ -38,6 +39,11 @@ export async function requireProfile(expectedRole?: UserRole) {
     redirect("/login?error=Your+account+profile+is+not+configured");
   }
 
+  return profile;
+});
+
+export async function requireProfile(expectedRole?: UserRole) {
+  const profile = await loadProfile();
   if (expectedRole && profile.role !== expectedRole) {
     redirect(profile.role === "admin" ? "/admin/dashboard" : "/borrower/dashboard");
   }

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
@@ -59,7 +60,12 @@ export async function register(formData: FormData) {
 
   if (!parsed.success) authError("/register", "Complete every field with valid information");
 
-  const supabase = await createClient();
+  // Signup can return a session, but it must not sign the borrower into FundFlow.
+  const supabase = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+  );
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -71,10 +77,21 @@ export async function register(formData: FormData) {
     },
   });
 
-  if (error) authError("/register", "Unable to create the account with those details");
-  if (!data.session) authError("/login", "Account created. Check your email configuration before logging in");
+  if (error) {
+    const duplicate = error.code === "user_already_exists" || error.code === "email_exists";
+    authError(
+      "/register",
+      duplicate
+        ? "An account with this email already exists. Please log in."
+        : "Unable to create the account with those details",
+    );
+  }
 
-  redirect("/borrower/dashboard");
+  if (data.user?.identities?.length === 0) {
+    authError("/register", "An account with this email already exists. Please log in.");
+  }
+  if (!data.user) authError("/register", "Unable to create the account with those details");
+  redirect("/login?success=Account+created+successfully.+Please+log+in.");
 }
 
 export async function logout() {

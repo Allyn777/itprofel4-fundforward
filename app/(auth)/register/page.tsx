@@ -1,6 +1,7 @@
-import { ArrowRight, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { register } from "@/app/(auth)/actions";
+import { RegisterSubmitButton } from "@/components/register-submit-button";
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -13,7 +14,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         <div className="grid gap-4 sm:grid-cols-2"><div className="field"><label htmlFor="register-email">Email address</label><input className="input" id="register-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></div><div className="field"><label htmlFor="phone">Phone number</label><input className="input" id="phone" name="phone" type="tel" autoComplete="tel" placeholder="09XX XXX XXXX" required /></div></div>
         <div className="field"><label htmlFor="new-password">Password</label><input className="input" id="new-password" name="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" minLength={8} required /><p className="text-xs text-[#667085]">Use 8 or more characters with a mix of letters and numbers.</p></div>
         <label className="flex items-start gap-3 text-xs leading-5 text-[#475467]"><input type="checkbox" name="demoConsent" className="mt-1 size-4 accent-[#175cd3]" required />I understand this is a classroom demonstration system and does not issue real loans.</label>
-        <button type="submit" className="btn btn-primary mt-1 w-full">Create account <ArrowRight className="size-4" /></button>
+        <RegisterSubmitButton />
       </form>
       <p className="mt-6 text-center text-sm text-[#667085]">Already registered? <Link href="/login" className="font-bold text-[#175cd3]">Log in</Link></p>
     </div>

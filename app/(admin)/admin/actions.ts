@@ -29,6 +29,36 @@ export async function reviewVerification(borrowerId: string, approve: boolean, f
   go("/admin/verifications", "success", approve ? "Borrower verified" : "Verification rejected");
 }
 
+export async function reopenVerification(borrowerId: string, formData: FormData) {
+  await requireProfile("admin");
+  const parsed = z.object({
+    borrowerId: z.uuid(),
+    reason: z.string().trim().min(3).max(500),
+    confirm: z.literal("on"),
+  }).safeParse({ borrowerId, reason: formData.get("reason"), confirm: formData.get("confirmReopen") });
+  if (!parsed.success) go(`/admin/verifications/${borrowerId}`, "error", "Enter a reason and confirm that you want to reopen this verification");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reopen_verification", {
+    target_borrower_id: parsed.data.borrowerId,
+    reopen_reason: parsed.data.reason,
+  });
+  if (error) {
+    go(
+      `/admin/verifications/${borrowerId}`,
+      "error",
+      error.code === "FF001"
+        ? "This verification cannot be reopened because the borrower has a pending, active, or paid loan"
+        : "Verification could not be reopened",
+    );
+  }
+
+  revalidatePath(`/admin/verifications/${borrowerId}`);
+  revalidatePath("/admin/verifications");
+  revalidatePath("/admin/dashboard");
+  go(`/admin/verifications/${borrowerId}`, "success", "Verification reopened for admin review");
+}
+
 export async function decideLoan(loanId: string, approve: boolean, formData: FormData) {
   await requireProfile("admin");
   const id = z.uuid().safeParse(loanId);

@@ -12,12 +12,17 @@ type LoanAlert = {
 
 export async function getBorrowerNotifications(profile: CurrentProfile): Promise<AppNotification[]> {
   const notifications: AppNotification[] = [];
+  const supabase = await createClient();
 
   if (profile.verification_status === "pending") {
+    const { data: verification } = await supabase.from("profiles")
+      .select("verification_reopened_at, updated_at").eq("id", profile.id).maybeSingle();
+    const reopenedAt = verification?.verification_reopened_at;
+    const reopened = reopenedAt && reopenedAt === verification.updated_at;
     notifications.push({
-      id: "verification-pending",
-      title: "Verification under review",
-      message: "Your identity documents are waiting for an administrator's decision.",
+      id: reopened ? `verification-reopened-${reopenedAt}` : "verification-pending",
+      title: reopened ? "Verification reopened" : "Verification under review",
+      message: reopened ? "An administrator reopened your verification. Your submitted documents are still on file." : "Your identity documents are waiting for an administrator's decision.",
       time: "Current status",
       href: "/borrower/verification",
     });
@@ -39,7 +44,6 @@ export async function getBorrowerNotifications(profile: CurrentProfile): Promise
     });
   }
 
-  const supabase = await createClient();
   const { data: loans, error } = await supabase
     .from("loans")
     .select("id, principal, status, created_at")

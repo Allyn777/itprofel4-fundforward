@@ -39,18 +39,20 @@ export type AppNotification = {
 export function AppShell({
   role,
   name,
-  initialNotifications = [],
   children,
 }: {
   role: "Borrower" | "Administrator";
   name: string;
-  initialNotifications?: AppNotification[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationError, setNotificationError] = useState(false);
+  const [loadedNotifications, setLoadedNotifications] = useState<AppNotification[]>([]);
+  const notificationsFetchedAt = useRef(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const notificationRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -99,16 +101,35 @@ export function AppShell({
           { label: "Borrowers", href: "/admin/borrowers", icon: UsersRound },
         ];
 
-  const [readNotificationIds, setReadNotificationIds] = useState(
-    () => new Set(initialNotifications.filter((notification) => notification.read).map((notification) => notification.id)),
-  );
-  const notifications = initialNotifications.map((notification) => ({
+  const [readNotificationIds, setReadNotificationIds] = useState(() => new Set<string>());
+  const notifications = loadedNotifications.map((notification) => ({
     ...notification,
     read: notification.read || readNotificationIds.has(notification.id),
   }));
   const unreadCount = notifications.filter((notification) => !notification.read).length;
   const markNotificationsRead = (ids: string[]) => {
     setReadNotificationIds((current) => new Set([...current, ...ids]));
+  };
+
+  const openNotifications = () => {
+    const nextOpen = !notificationOpen;
+    setNotificationOpen(nextOpen);
+    setUserMenuOpen(false);
+    if (!nextOpen || notificationLoading || Date.now() - notificationsFetchedAt.current < 30_000) return;
+
+    setNotificationLoading(true);
+    setNotificationError(false);
+    fetch("/api/notifications")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load notifications");
+        return response.json() as Promise<AppNotification[]>;
+      })
+      .then((items) => {
+        notificationsFetchedAt.current = Date.now();
+        setLoadedNotifications(items);
+      })
+      .catch(() => setNotificationError(true))
+      .finally(() => setNotificationLoading(false));
   };
 
   return (
@@ -237,10 +258,7 @@ export function AppShell({
             <div className="relative" ref={notificationRef}>
               <button
                 type="button"
-                onClick={() => {
-                  setNotificationOpen((open) => !open);
-                  setUserMenuOpen(false);
-                }}
+                onClick={openNotifications}
                 className="btn btn-ghost relative !size-10 !min-h-10 !p-0"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
                 aria-expanded={notificationOpen}
@@ -251,11 +269,15 @@ export function AppShell({
               {notificationOpen ? (
                 <section className="absolute right-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-32px))] overflow-hidden rounded-xl border border-[#e4e7ec] bg-white shadow-xl" aria-label="Notification list">
                   <header className="flex items-center justify-between border-b border-[#e4e7ec] px-4 py-3">
-                    <div><h2 className="text-sm font-bold text-[#101828]">Notifications</h2><p className="text-xs text-[#667085]">{unreadCount ? `${unreadCount} unread` : "You're all caught up"}</p></div>
+                    <div><h2 className="text-sm font-bold text-[#101828]">Notifications</h2><p className="text-xs text-[#667085]">{notificationLoading ? "Loading activity..." : unreadCount ? `${unreadCount} unread` : "You're all caught up"}</p></div>
                     {unreadCount ? <button type="button" onClick={() => markNotificationsRead(notifications.map((item) => item.id))} className="text-xs font-bold text-[#175cd3] hover:text-[#0f4fb8]">Mark all read</button> : null}
                   </header>
                    <div className="max-h-80 overflow-y-auto">
-                    {notifications.length ? notifications.map((notification) => (
+                    {notificationError ? (
+                      <div className="px-6 py-8 text-center"><p className="text-sm font-semibold text-[#b42318]">Notifications could not be loaded.</p><button type="button" onClick={() => setNotificationOpen(false)} className="mt-2 text-xs font-bold text-[#175cd3]">Close and try again</button></div>
+                    ) : notificationLoading ? (
+                      <div className="grid gap-3 px-4 py-5" aria-label="Loading notifications"><span className="h-14 animate-pulse rounded-lg bg-[#f2f4f7]" /><span className="h-14 animate-pulse rounded-lg bg-[#f2f4f7]" /></div>
+                    ) : notifications.length ? notifications.map((notification) => (
                       <Link
                         key={notification.id}
                         href={notification.href || "#"}
