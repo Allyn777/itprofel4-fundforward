@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { coMakerError } from "@/lib/co-makers";
 import { createClient } from "@/lib/supabase/server";
 
 function go(path: string, kind: "error" | "success", message: string): never {
@@ -71,7 +72,7 @@ export async function decideLoan(loanId: string, approve: boolean, formData: For
     approve,
     decision_reason: reason.data || null,
   });
-  if (error) go(`/admin/loans/${loanId}`, "error", "Loan decision could not be saved");
+  if (error) go(`/admin/loans/${loanId}`, "error", coMakerError(error.code) ?? "Loan decision could not be saved");
 
   revalidatePath("/admin/loans");
   revalidatePath("/admin/dashboard");

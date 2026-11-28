@@ -1,5 +1,6 @@
 import type { AppNotification } from "@/components/app-shell";
 import type { CurrentProfile } from "@/lib/auth";
+import { listCoMakerRequests } from "@/lib/co-maker-queries";
 import { formatDate, formatMoney } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,6 +14,11 @@ type LoanAlert = {
 export async function getBorrowerNotifications(profile: CurrentProfile): Promise<AppNotification[]> {
   const notifications: AppNotification[] = [];
   const supabase = await createClient();
+  const [loanResult, coMakerResult] = await Promise.all([
+    supabase.from("loans").select("id, principal, status, created_at").eq("borrower_id", profile.id)
+      .order("created_at", { ascending: false }).limit(3).returns<LoanAlert[]>(),
+    listCoMakerRequests(supabase, { include_sent: true }),
+  ]);
 
   if (profile.verification_status === "pending") {
     const { data: verification } = await supabase.from("profiles")
@@ -44,16 +50,15 @@ export async function getBorrowerNotifications(profile: CurrentProfile): Promise
     });
   }
 
-  const { data: loans, error } = await supabase
-    .from("loans")
-    .select("id, principal, status, created_at")
-    .order("created_at", { ascending: false })
-    .limit(3)
-    .returns<LoanAlert[]>();
+  for (const request of coMakerResult.requests.filter((item) => item.loan_status === "pending" && (item.incoming ? item.status === "pending" : item.status !== "pending")).slice(0, 5)) {
+    if (request.incoming && request.status === "pending") {
+      notifications.push({ id: `co-maker-invite-${request.id}`, title: "Co-maker invitation", message: `${request.applicant_name} has asked you to vouch for a loan.`, time: "Action required", href: "/borrower/co-makers" });
+    } else if (!request.incoming && request.status !== "pending") {
+      notifications.push({ id: `co-maker-${request.id}-${request.status}`, title: `Co-maker invitation ${request.status}`, message: `${request.co_maker_name} ${request.status} your invitation.`, time: "Loan activity", href: `/borrower/loans/${request.loan_id}` });
+    }
+  }
 
-  if (error) return notifications;
-
-  for (const loan of loans || []) {
+  for (const loan of loanResult.data ?? []) {
     const statusCopy = {
       pending: ["Loan application received", "Your application is waiting for an administrator's decision."],
       approved: ["Loan approved", `Your ${formatMoney(loan.principal)} loan is ready for repayment.`],

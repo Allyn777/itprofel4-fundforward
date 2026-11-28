@@ -92,6 +92,7 @@ export function AppShell({
           { label: "Overview", href: "/borrower/dashboard", icon: LayoutDashboard },
           { label: "Verification", href: "/borrower/verification", icon: FileCheck2 },
           { label: "My loans", href: "/borrower/loans", icon: WalletCards },
+          { label: "Co-maker requests", href: "/borrower/co-makers", icon: UsersRound },
           { label: "Profile", href: "/borrower/profile", icon: Settings },
         ]
       : [

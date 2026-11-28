@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { Calculator, Info } from "lucide-react";
 import { submitLoan } from "@/app/(borrower)/borrower/actions";
 import { formatMoney } from "@/lib/format";
+import { CO_MAKER_THRESHOLD } from "@/lib/co-makers";
 
 function SubmitApplicationButton() {
   const { pending } = useFormStatus();
@@ -30,6 +31,13 @@ export function LoanApplicationForm() {
           <div className="field"><label htmlFor="amount">Requested amount</label><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-semibold text-[#667085]">₱</span><input id="amount" name="principal" className="input !pl-8" type="number" min="1000" max="50000" step="0.01" value={principal} onChange={(event) => setPrincipal(Number(event.target.value))} required /></div><p className="text-xs text-[#667085]">Available demo range: ₱1,000–₱50,000</p></div>
           <fieldset><legend className="text-sm font-semibold text-[#344054]">Repayment term</legend><div className="mt-2 grid grid-cols-3 gap-3">{[3, 6, 12].map((month) => <label key={month} className={`cursor-pointer rounded-lg border p-3 text-center text-sm font-bold ${term === month ? "border-[#1570ef] bg-[#eff6ff] text-[#175cd3]" : "border-[#d0d5dd]"}`}><input type="radio" name="termMonths" value={month} className="sr-only" checked={term === month} onChange={() => setTerm(month)} />{month} months</label>)}</div></fieldset>
           <div className="field"><label htmlFor="purpose">Purpose</label><textarea id="purpose" name="purpose" className="input min-h-32 resize-y" maxLength={500} placeholder="Briefly explain how you plan to use the loan" required /></div>
+          {principal > CO_MAKER_THRESHOLD ? (
+            <div className="field">
+              <label htmlFor="co-maker-email">Co-maker’s registered email</label>
+              <input id="co-maker-email" name="coMakerEmail" type="email" className="input" maxLength={254} required aria-describedby="co-maker-help" />
+              <p id="co-maker-help" className="text-xs text-[#667085]">Loans above ₱10,000 require a verified borrower with an on-time, fully paid loan history. They must accept in FundFlow. No new ID is needed.</p>
+            </div>
+          ) : <p className="text-xs text-[#667085]">A co-maker is required for loans above ₱10,000.</p>}
           <div className="flex items-start gap-3 rounded-xl bg-[#fffaeb] p-4 text-xs leading-5 text-[#667085]"><Info className="mt-0.5 size-4 shrink-0 text-[#b54708]" />Submitting locks the financial fields while your application is under review.</div>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { coMakerError } from "@/lib/co-makers";
 import { createClient } from "@/lib/supabase/server";
 import { hasValidImageSignature, isAgeBetween } from "@/lib/validation";
 
@@ -23,6 +24,7 @@ const loanSchema = z.object({
   principal: z.coerce.number().min(1000).max(50000),
   termMonths: z.coerce.number().refine((value) => [3, 6, 12].includes(value)),
   purpose: z.string().trim().min(3).max(500),
+  coMakerEmail: z.union([z.literal(""), z.email().max(254)]),
 });
 
 function go(path: string, kind: "error" | "success", message: string): never {
@@ -119,20 +121,49 @@ export async function submitLoan(formData: FormData) {
     principal: formData.get("principal"),
     termMonths: formData.get("termMonths"),
     purpose: formData.get("purpose"),
+    coMakerEmail: String(formData.get("coMakerEmail") ?? "").trim(),
   });
 
-  if (!parsed.success) go("/borrower/loans/new", "error", "Enter a valid amount, term, and purpose");
+  if (!parsed.success) go("/borrower/loans/new", "error", "Check the amount, term, purpose, and co-maker email");
 
   const supabase = await createClient();
-  const { data: loanId, error } = await supabase.rpc("submit_loan", {
+  const { data: loanId, error } = await supabase.rpc("submit_loan_with_co_maker", {
     requested_principal: parsed.data.principal,
     requested_purpose: parsed.data.purpose,
     requested_term_months: parsed.data.termMonths,
+    co_maker_email: parsed.data.coMakerEmail || null,
   });
 
-  if (error || !loanId) go("/borrower/loans/new", "error", "Loan application could not be submitted");
+  if (error || !loanId) go("/borrower/loans/new", "error", coMakerError(error?.code) ?? "Loan application could not be submitted");
   revalidatePath("/borrower/loans");
   redirect(`/borrower/loans/${loanId}?success=Application+submitted`);
+}
+
+export async function replaceCoMaker(loanId: string, formData: FormData) {
+  await requireProfile("borrower");
+  if (!z.uuid().safeParse(loanId).success) redirect("/borrower/loans");
+  const path = `/borrower/loans/${loanId}`;
+  const email = z.string().trim().pipe(z.email().max(254)).safeParse(formData.get("coMakerEmail"));
+  if (!email.success) go(path, "error", "Enter the co-maker’s registered email");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("invite_co_maker", { target_loan_id: loanId, co_maker_email: email.data });
+  if (error) go(path, "error", coMakerError(error.code) ?? "Could not send the co-maker invitation");
+  revalidatePath(path);
+  go(path, "success", "New co-maker invitation sent");
+}
+
+export async function respondToCoMaker(requestId: string, formData: FormData) {
+  await requireProfile("borrower");
+  const path = "/borrower/co-makers";
+  const response = formData.get("response");
+  if (!z.uuid().safeParse(requestId).success || (response !== "accept" && response !== "decline")) {
+    go(path, "error", "Choose whether to accept or decline the invitation");
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("respond_to_co_maker_request", { request_id: requestId, accept_request: response === "accept" });
+  if (error) go(path, "error", coMakerError(error.code) ?? "Could not save your response");
+  revalidatePath(path);
+  go(path, "success", response === "accept" ? "Co-maker invitation accepted" : "Co-maker invitation declined");
 }
 
 export async function updateProfile(formData: FormData) {
